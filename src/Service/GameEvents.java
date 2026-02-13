@@ -23,7 +23,8 @@ public class GameEvents {
             spaceship = gameView.promptSpaceShipCreation();
             eventStorm();
             tradeEvent();
-        } catch (CriticalStatusException e) {
+            eventEngine();
+        } catch (GameOverException e) {
             gameView.printMessage("\n GAMER OVER:");
         } finally {
             gameView.printMessage("\n----Event Log----\n");
@@ -33,24 +34,46 @@ public class GameEvents {
         }
 
     }
-
-    public void checkCriticalStatus(){
-        if (spaceship.getFuel() < 10){
+    public void checkCriticalStatus() {
+        if (spaceship.getFuel() > 1 && spaceship.getFuel() < 15) {
             throw new CriticalStatusException("Brændstof er lavt!: " + spaceship.getFuel());
         }
-        if (spaceship.getIntegrity() < 20){
+        if (spaceship.getFuel() > 1 && spaceship.getIntegrity() < 20) {
             throw new CriticalStatusException("Integritet er lavt!:  " + spaceship.getIntegrity());
+
         }
     }
 
-    public void eventStorm(){
-        gameView.printMessage("\n----Event 1----\n" +
-                                "1) Flyv igennem stormen (Høj risiko)\n" +
-                                "2) Tag en omvej (-10 Brændstof lav risiko)\n");
 
+    public void checkGameOverStatus() {
+        if (spaceship.getFuel() <= 0) {
+            throw new GameOverException("----GAME OVER----\n " +
+                    "Brændstof er opbrugt!");
+        }
+        if (spaceship.getIntegrity() <= 0) {
+            throw new GameOverException("----GAME OVER----\n " +
+                    "Skibet er ødelagt!");
+        }
+    }
+
+
+    private void handleStatusChecks() {
+        try {
+            checkCriticalStatus();
+        } catch (CriticalStatusException e) {
+            gameView.printMessage("\nADVARSEL: " + e.getMessage());
+            log.add("Advarsel: " + e.getMessage());
+        }
+        checkGameOverStatus();
+    }
+
+    public void eventStorm(){
         boolean validChoise = false;
         while (!validChoise) {
             try{
+                gameView.printMessage("\n----Event 1----\n" +
+                        "1) Flyv igennem stormen (Høj risiko)\n" +
+                        "2) Tag en omvej (-10 Brændstof lav risiko)\n");
                 int choice = gameView.readUserInput("Dit valg: ");
                 int damage;
 
@@ -80,6 +103,7 @@ public class GameEvents {
                         gameView.printMessage("Ikke gyldigt. Tryk venligst 1 eller 2.\n");
                     }
                 }
+                handleStatusChecks();
             } catch (NumberFormatException e) {
                 gameView.printMessage("Skriv venligst et tal.");
             } catch (IllegalArgumentException e) {
@@ -121,6 +145,7 @@ public class GameEvents {
                         gameView.printMessage("Ugyldigt valg - ingen handling udført\n");
                         break;
                 }
+                handleStatusChecks();
             } catch (NumberFormatException e) {
                 gameView.printMessage("Bogstaver eller tegn er ikke gyldigt. Skriv venligst et tal.\n");
             } catch (IllegalArgumentException e) {
@@ -175,7 +200,7 @@ public class GameEvents {
                     case 1 -> {
                         if (spaceship.getSpareParts() < SHIELD_COST) {
                             log.add("Event 2: Shield køb fejlet - utilstrækkelige reservedele");
-                            throw new InvalidTradeException("FEJL: Ikke nok reservedele til at købe shield.");
+                            gameView.printMessage("FEJL: Ikke nok reservedele til at købe shield.");
                         } else {
                             spaceship.useSpareParts(SHIELD_COST);
                             spaceship.upgradeShield();
@@ -197,6 +222,59 @@ public class GameEvents {
             }
     }
 
+    public void eventEngine() {
+        gameView.printMessage("\n----Event Motorfejl----\n" + "Din motor er stoppet!");
+
+        boolean engineRunning = false;
+        int attempts = 0;
+
+        while (!engineRunning) {
+            gameView.printStatus(spaceship);
+            gameView.printMessage("\nMuligheder:\n" +
+                    "1) Brug et repair kit (Sikker succes)\n" +
+                    "2) Forsøg at genstarte motoren (Risikabelt - Forsøg nr. " + (attempts + 1) + ")\n");
+
+            int choice = gameView.readUserInput("Dit valg: ");
+
+            if (choice == 1) {
+                if (!spaceship.isRepairKitUsed()) {
+                    spaceship.useRepairKit();
+                    gameView.printMessage("Du brugte et repair kit...");
+                    log.add("Event Motorfejl: Brugte Repair Kit og fixede motoren.");
+                    engineRunning = true;
+                } else {
+                    gameView.printMessage("Du har ikke flere repair kits. Du må bruge manuel genstart.");
+                }
+            } else if (choice == 2) {
+                gameView.printMessage("Gør klar til manuel genstart...");
+                try {
+                    attemptEngineStart();
+                    engineRunning = true;
+                    gameView.printMessage("Motoren startede igen!");
+                    log.add("Event Motorfejl: Manuel genstart lykkedes ved forsøg " + (attempts + 1));
+                } catch (EngineFailureException e) {
+                    attempts++;
+                    int damage = random.nextInt(15) + 5;
+                    spaceship.takeDamage(damage);
+                    gameView.printMessage("FEJL: " + e.getMessage());
+                    gameView.printMessage("Skibet tog " + damage + " skade.");
+                    log.add("Event Motorfejl: Genstart fejlede (Forsøg " + attempts + ").");
+
+                    handleStatusChecks();
+                }
+            } else {
+                gameView.printMessage("Ugyldigt valg, prøv igen.");
+            }
+        }
+        handleStatusChecks();
+    }
+
+    private void attemptEngineStart () {
+        int chance = random.nextInt(100) + 1;
+        if (chance > 15) {
+            throw new EngineFailureException("Motoren hoster, hakker og går i stå igen!");
+        }
+    }
 
 
 
